@@ -1,7 +1,9 @@
+from email.policy import default
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.test.utils import override_settings
 from oauthlib.common import Request
+from oauthlib.openid import Server as OpenIDServer
 
 from oauth2_provider.admin import (
     get_access_token_admin_class,
@@ -10,7 +12,11 @@ from oauth2_provider.admin import (
     get_id_token_admin_class,
     get_refresh_token_admin_class,
 )
-from oauth2_provider.settings import OAuth2ProviderSettings, oauth2_settings, perform_import
+from oauth2_provider.settings import (
+    OAuth2ProviderSettings,
+    oauth2_settings,
+    perform_import,
+)
 from tests.admin import (
     CustomAccessTokenAdmin,
     CustomApplicationAdmin,
@@ -23,12 +29,18 @@ from tests.common_testing import OAuth2ProviderTestCase as TestCase
 from . import presets
 
 
+class Subclass(OpenIDServer):
+    pass
+
+
 class TestAdminClass(TestCase):
     def test_import_error_message_maintained(self):
         """
         Make sure import errors are captured and raised sensibly.
         """
-        settings = OAuth2ProviderSettings({"CLIENT_ID_GENERATOR_CLASS": "invalid_module.InvalidClassName"})
+        settings = OAuth2ProviderSettings(
+            {"CLIENT_ID_GENERATOR_CLASS": "invalid_module.InvalidClassName"}
+        )
         with self.assertRaises(ImportError):
             settings.CLIENT_ID_GENERATOR_CLASS
 
@@ -72,7 +84,11 @@ class TestAdminClass(TestCase):
         default_refresh_token_admin_class = oauth2_settings.REFRESH_TOKEN_ADMIN_CLASS
         assert refresh_token_admin_class == default_refresh_token_admin_class
 
-    @override_settings(OAUTH2_PROVIDER={"APPLICATION_ADMIN_CLASS": "tests.admin.CustomApplicationAdmin"})
+    @override_settings(
+        OAUTH2_PROVIDER={
+            "APPLICATION_ADMIN_CLASS": "tests.admin.CustomApplicationAdmin"
+        }
+    )
     def test_get_custom_application_admin_class(self):
         """
         Test for getting custom class for application admin.
@@ -80,7 +96,11 @@ class TestAdminClass(TestCase):
         application_admin_class = get_application_admin_class()
         assert application_admin_class == CustomApplicationAdmin
 
-    @override_settings(OAUTH2_PROVIDER={"ACCESS_TOKEN_ADMIN_CLASS": "tests.admin.CustomAccessTokenAdmin"})
+    @override_settings(
+        OAUTH2_PROVIDER={
+            "ACCESS_TOKEN_ADMIN_CLASS": "tests.admin.CustomAccessTokenAdmin"
+        }
+    )
     def test_get_custom_access_token_admin_class(self):
         """
         Test for getting custom class for access token admin.
@@ -88,7 +108,9 @@ class TestAdminClass(TestCase):
         access_token_admin_class = get_access_token_admin_class()
         assert access_token_admin_class == CustomAccessTokenAdmin
 
-    @override_settings(OAUTH2_PROVIDER={"GRANT_ADMIN_CLASS": "tests.admin.CustomGrantAdmin"})
+    @override_settings(
+        OAUTH2_PROVIDER={"GRANT_ADMIN_CLASS": "tests.admin.CustomGrantAdmin"}
+    )
     def test_get_custom_grant_admin_class(self):
         """
         Test for getting custom class for grant admin.
@@ -96,7 +118,9 @@ class TestAdminClass(TestCase):
         grant_admin_class = get_grant_admin_class()
         assert grant_admin_class == CustomGrantAdmin
 
-    @override_settings(OAUTH2_PROVIDER={"ID_TOKEN_ADMIN_CLASS": "tests.admin.CustomIDTokenAdmin"})
+    @override_settings(
+        OAUTH2_PROVIDER={"ID_TOKEN_ADMIN_CLASS": "tests.admin.CustomIDTokenAdmin"}
+    )
     def test_get_custom_id_token_admin_class(self):
         """
         Test for getting custom class for ID token admin.
@@ -104,13 +128,34 @@ class TestAdminClass(TestCase):
         id_token_admin_class = get_id_token_admin_class()
         assert id_token_admin_class == CustomIDTokenAdmin
 
-    @override_settings(OAUTH2_PROVIDER={"REFRESH_TOKEN_ADMIN_CLASS": "tests.admin.CustomRefreshTokenAdmin"})
+    @override_settings(
+        OAUTH2_PROVIDER={
+            "REFRESH_TOKEN_ADMIN_CLASS": "tests.admin.CustomRefreshTokenAdmin"
+        }
+    )
     def test_get_custom_refresh_token_admin_class(self):
         """
         Test for getting custom class for refresh token admin.
         """
         refresh_token_admin_class = get_refresh_token_admin_class()
         assert refresh_token_admin_class == CustomRefreshTokenAdmin
+
+    @override_settings(
+        OAUTH2_PROVIDER={
+            **presets.OIDC_SETTINGS_RW,
+            **{"OIDC_SERVER_CLASS": "tests.test_settings.Subclass"},
+        }
+    )
+    def test_oidc_server_class_user_setting_used_when_oidc_enabled_and_no_oauth2_server_class(
+        self,
+    ):
+        from oauth2_provider.settings import oauth2_settings
+
+        assert (
+            oauth2_settings.user_settings["OIDC_SERVER_CLASS"]
+            == "tests.test_settings.Subclass"
+        )
+        assert oauth2_settings.OAUTH2_SERVER_CLASS == Subclass
 
 
 def test_perform_import_when_none():
@@ -119,7 +164,10 @@ def test_perform_import_when_none():
 
 def test_perform_import_list():
     imports = ["tests.admin.CustomIDTokenAdmin", "tests.admin.CustomGrantAdmin"]
-    assert perform_import(imports, "SOME_CLASSES") == [CustomIDTokenAdmin, CustomGrantAdmin]
+    assert perform_import(imports, "SOME_CLASSES") == [
+        CustomIDTokenAdmin,
+        CustomGrantAdmin,
+    ]
 
 
 def test_perform_import_already_imported():
@@ -141,7 +189,9 @@ def test_invalid_scopes_raises_error():
 
 def test_missing_mandatory_setting_raises_error():
     settings = OAuth2ProviderSettings(
-        user_settings={}, defaults={"very_important": None}, mandatory=["very_important"]
+        user_settings={},
+        defaults={"very_important": None},
+        mandatory=["very_important"],
     )
     with pytest.raises(AttributeError) as exc:
         settings.very_important

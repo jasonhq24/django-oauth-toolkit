@@ -16,6 +16,8 @@ OAuth2 Provider settings, checking for user settings first, then falling
 back to the defaults.
 """
 
+from collections import ChainMap
+
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.signals import setting_changed
@@ -24,17 +26,30 @@ from django.urls import reverse
 from django.utils.module_loading import import_string
 from oauthlib.common import Request
 
-from oauth2_provider.utils import set_oauthlib_user_to_device_request_user, user_code_generator
+from oauth2_provider.utils import (
+    set_oauthlib_user_to_device_request_user,
+    user_code_generator,
+)
 
 
 USER_SETTINGS = getattr(settings, "OAUTH2_PROVIDER", None)
 
-APPLICATION_MODEL = getattr(settings, "OAUTH2_PROVIDER_APPLICATION_MODEL", "oauth2_provider.Application")
-DEVICE_GRANT_MODEL = getattr(settings, "OAUTH2_PROVIDER_DEVICE_GRANT_MODEL", "oauth2_provider.DeviceGrant")
-ACCESS_TOKEN_MODEL = getattr(settings, "OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL", "oauth2_provider.AccessToken")
-ID_TOKEN_MODEL = getattr(settings, "OAUTH2_PROVIDER_ID_TOKEN_MODEL", "oauth2_provider.IDToken")
+APPLICATION_MODEL = getattr(
+    settings, "OAUTH2_PROVIDER_APPLICATION_MODEL", "oauth2_provider.Application"
+)
+DEVICE_GRANT_MODEL = getattr(
+    settings, "OAUTH2_PROVIDER_DEVICE_GRANT_MODEL", "oauth2_provider.DeviceGrant"
+)
+ACCESS_TOKEN_MODEL = getattr(
+    settings, "OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL", "oauth2_provider.AccessToken"
+)
+ID_TOKEN_MODEL = getattr(
+    settings, "OAUTH2_PROVIDER_ID_TOKEN_MODEL", "oauth2_provider.IDToken"
+)
 GRANT_MODEL = getattr(settings, "OAUTH2_PROVIDER_GRANT_MODEL", "oauth2_provider.Grant")
-REFRESH_TOKEN_MODEL = getattr(settings, "OAUTH2_PROVIDER_REFRESH_TOKEN_MODEL", "oauth2_provider.RefreshToken")
+REFRESH_TOKEN_MODEL = getattr(
+    settings, "OAUTH2_PROVIDER_REFRESH_TOKEN_MODEL", "oauth2_provider.RefreshToken"
+)
 
 DEFAULTS = {
     "CLIENT_ID_GENERATOR_CLASS": "oauth2_provider.generators.ClientIdGenerator",
@@ -178,7 +193,12 @@ def import_from_string(val, setting_name):
     try:
         return import_string(val)
     except ImportError as e:
-        msg = "Could not import %r for setting %r. %s: %s." % (val, setting_name, e.__class__.__name__, e)
+        msg = "Could not import %r for setting %r. %s: %s." % (
+            val,
+            setting_name,
+            e.__class__.__name__,
+            e,
+        )
         raise ImportError(msg)
 
 
@@ -197,7 +217,9 @@ class OAuth2ProviderSettings:
     and return the class, rather than the string literal.
     """
 
-    def __init__(self, user_settings=None, defaults=None, import_strings=None, mandatory=None):
+    def __init__(
+        self, user_settings=None, defaults=None, import_strings=None, mandatory=None
+    ):
         self._user_settings = user_settings or {}
         self.defaults = defaults or DEFAULTS
         self.import_strings = import_strings or IMPORT_STRINGS
@@ -221,7 +243,8 @@ class OAuth2ProviderSettings:
             # Special case OAUTH2_SERVER_CLASS - if not specified, and OIDC is
             # enabled, use the OIDC_SERVER_CLASS setting instead
             if attr == "OAUTH2_SERVER_CLASS" and self.OIDC_ENABLED:
-                val = self.defaults["OIDC_SERVER_CLASS"]
+                relevant_settings = ChainMap(self.user_settings, self.defaults)
+                val = relevant_settings["OIDC_SERVER_CLASS"]
             else:
                 val = self.defaults[attr]
 
@@ -243,7 +266,9 @@ class OAuth2ProviderSettings:
                     if scope in self._SCOPES:
                         val.append(scope)
                     else:
-                        raise ImproperlyConfigured("Defined DEFAULT_SCOPES not present in SCOPES")
+                        raise ImproperlyConfigured(
+                            "Defined DEFAULT_SCOPES not present in SCOPES"
+                        )
 
         self.validate_setting(attr, val)
 
@@ -312,12 +337,18 @@ class OAuth2ProviderSettings:
             if request.headers.get("X_DJANGO_OAUTH_TOOLKIT_SECURE", False):
                 django_request._scheme = "https"
         else:
-            raise TypeError("request must be a django or oauthlib request: got %r" % request)
-        abs_url = django_request.build_absolute_uri(reverse("oauth2_provider:oidc-connect-discovery-info"))
+            raise TypeError(
+                "request must be a django or oauthlib request: got %r" % request
+            )
+        abs_url = django_request.build_absolute_uri(
+            reverse("oauth2_provider:oidc-connect-discovery-info")
+        )
         return abs_url[: -len("/.well-known/openid-configuration")]
 
 
-oauth2_settings = OAuth2ProviderSettings(USER_SETTINGS, DEFAULTS, IMPORT_STRINGS, MANDATORY)
+oauth2_settings = OAuth2ProviderSettings(
+    USER_SETTINGS, DEFAULTS, IMPORT_STRINGS, MANDATORY
+)
 
 
 def reload_oauth2_settings(*args, **kwargs):
